@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Sticky doctor tests</title>
+<style>body { font: 16px/1.5 system-ui, sans-serif; margin: 24px; } iframe { position: absolute; left: -9999px; width: 600px; height: 300px; border: 0; } .bad { color: #b00020; font-weight: 700; }</style>
+<h1 id="sum">Running</h1>
+<ol id="out"></ol>
+<script src="sticky-doctor.js"></script>
+<script>
+const S = 'id="s" style="position:sticky;top:10px;height:50px"', LONG = '<p style="height:1500px;margin:0"></p>';
+// name, page HTML, expected problems, does it really stick?
+const CASES = [
+  ["a healthy sticky element", `<main><div ${S}></div>${LONG}</main>`, "", true],
+  ["position overridden", `<main><div id="s" style="position:relative;top:10px;height:50px"></div>${LONG}</main>`, "position", false],
+  ["no top value", `<main><div id="s" style="position:sticky;height:50px"></div>${LONG}</main>`, "offset", false],
+  ["a parent with overflow: hidden", `<div style="overflow:hidden"><main><div ${S}></div>${LONG}</main></div>`, "overflow", false],
+  ["a parent with overflow-x: hidden only", `<div style="overflow-x:hidden"><main><div ${S}></div>${LONG}</main></div>`, "overflow", false],
+  ["overflow: clip is harmless", `<div style="overflow:clip"><main><div ${S}></div>${LONG}</main></div>`, "", true],
+  ["overflow-x: hidden on body alone is harmless", `<style>body{overflow-x:hidden}</style><main><div ${S}></div>${LONG}</main>`, "", true],
+  ["overflow-x: hidden on html and body", `<style>html,body{overflow-x:hidden}</style><main><div ${S}></div>${LONG}</main>`, "overflow", false],
+  ["stretched grid column", `<main style="display:grid;grid-template-columns:1fr 1fr">${LONG}<div id="s" style="position:sticky;top:10px"></div></main>`, "stretch", false],
+  ["grid column with align-self: start", `<main style="display:grid;grid-template-columns:1fr 1fr">${LONG}<div ${S.replace("height", "align-self:start;height")}></div></main>`, "", true],
+  ["a wrapper of the same height", `<main><div><div ${S}></div></div>${LONG}</main>`, "room", false],
+  ["taller than the window", `<main><div ${S.replace("50px", "700px")}></div>${LONG}</main>`, "tall", true],
+  ["two problems at once", `<div style="overflow:hidden"><main><div id="s" style="position:sticky;height:50px"></div>${LONG}</main></div>`, "offset,overflow", false]
+];
+(async () => {
+  let bad = 0;
+  for (const [title, html, want, sticks] of CASES) {
+    const f = document.createElement("iframe");
+    f.srcdoc = `<!DOCTYPE html><html><body style="margin:0"><div style="height:200px"></div>${html}<div style="height:900px"></div>`;
+    await new Promise((r) => { f.onload = r; document.body.append(f); });
+    const el = f.contentDocument.getElementById("s");
+    const got = stickyDoctor.check(el).map((x) => x.id).join();
+    f.contentWindow.scrollTo(0, 600);            // now see what the browser really does
+    const real = Math.abs(el.getBoundingClientRect().top - 10) < 1;
+    const good = got === want && real === sticks;
+    if (!good) bad++;
+    document.getElementById("out").insertAdjacentHTML("beforeend", `<li class="${good ? "" : "bad"}">${title}${good ? "" : ` (got "${got}", sticks: ${real})`}</li>`);
+    f.remove();
+  }
+  document.getElementById("sum").textContent = bad ? `${bad} of ${CASES.length} failed` : `All ${CASES.length} tests pass`;
+})();
+</script>
